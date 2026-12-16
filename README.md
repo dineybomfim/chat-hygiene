@@ -23,7 +23,9 @@ Coding agents (Cursor, Claude Code, Codex) keep every turn on disk. A long threa
 
 **chat-hygiene** ranks oversized chats, helps you **summarize** what mattered, then **compresses** the original to a zip + ultra‑summary (with a restore manifest) and leaves a tiny stub so tools and agents stop re‑ingesting the full history. Same outcome: less context, lower usage, cheaper follow‑ups, and decisions you can still find—without deleting the archive.
 
-Python 3 stdlib only. No pip packages. Installs into your home folder (no admin).
+It also cleans what Cursor keeps behind: transcripts, screenshots, tool output, caches, and the chats inside Cursor's own database (`state.vscdb`), which never shrinks on its own and often reaches tens of GB. Chats go **while Cursor is running**; the bulk blob cleanup waits for the next time Cursor is closed. All with an undo copy and a space ledger that says exactly where every MB went.
+
+Python 3 stdlib only. No pip packages. macOS and Linux. Installs into your home folder (no admin).
 
 ## Install
 
@@ -78,9 +80,12 @@ Your config, dismissals, zip archives, and summaries are kept.
 ### Uninstall (optional)
 
 ```sh
+chat-hygiene schedule remove
 rm -f ~/.local/bin/chat-hygiene ~/.local/bin/chr ~/.local/bin/chc ~/.local/bin/chp ~/.local/bin/chz
 rm -rf ~/.local/share/chat-hygiene ~/.cursor/skills/chat-hygiene
 ```
+
+This also removes the undo copies in `~/.local/share/chat-hygiene/trash/`.
 
 Config (`~/.config/chat-hygiene/`) and archives (`~/Documents/chat-archives/`) are left alone.
 
@@ -116,13 +121,17 @@ chat-hygiene help examples   # copy-paste recipes
 | Command | Also | Purpose |
 |---|---|---|
 | `help` | `h`, `doc` | Full guide with examples |
-| `report` | `r` | Rank chats; title + ref links |
+| `report` | `r` | Rank chats; title + ref links; `--db` summarizes Cursor's database |
+| `show` | `inspect` | Everything one chat occupies: database rows, blobs, transcript, files |
 | `check` | `c` | Undismissed offenders |
 | `preview` | `p`, `dry-run` | Dry-run: **from→to** paths + snip; no changes |
 | `snip` | `x`, `sample` | Sample head/tail turns to write a summary |
-| `compress` | `zip`, `z` | Zip chat → archive, store summary, leave stub |
-| `expand` | `unzip`, `restore` | Put chat back at **original path** |
-| `purge` | `prune`, `clean` | Permanently delete chat leftovers older than an age (`--dry-run` to preview) |
+| `compress` | `zip`, `z` | Zip chat (files + database rows) → archive, store summary, leave stub |
+| `expand` | `unzip`, `restore` | Put chat back at **original path**; `--run` undoes a purge |
+| `purge` | `prune`, `clean` | Delete chat leftovers older than an age, files and database (`--dry-run` to preview) |
+| `status` | `st` | Background job progress, time left, space ledger; `--history` |
+| `compact` | `vacuum` | Return free database space to disk |
+| `schedule` | | `install` / `remove` / `status` of a recurring purge |
 | `dismiss` | `d` | Stop nudges |
 | `undismiss` | `ud` | Clear dismissal |
 | `select` | `s` | Print selected ids |
@@ -145,7 +154,38 @@ chat-hygiene purge --older-than 14d
 chat-hygiene purge --older-than 14d --scope all
 ```
 
-Deletes for real; add `--dry-run` to only list what would go. Covers chat transcripts, screenshots/uploads, saved tool output, browser logs Cursor's app cache, workspace storage and edit history. Works while Cursor is running. Never touches your project files. See `chat-hygiene help purge`.
+Deletes for real; add `--dry-run` to only list what would go. Covers chat transcripts, screenshots/uploads, saved tool output, browser logs, Cursor's app cache, workspace storage and edit history, plus old chats and orphan blobs inside Cursor's database (scopes `chats` and `blobs`). Works while Cursor is running. Never touches your project files. See `chat-hygiene help purge`.
+
+### Cursor's database (`state.vscdb`)
+
+```sh
+chat-hygiene report --db
+chat-hygiene show b4efd1ad
+chat-hygiene purge --older-than 14d
+chat-hygiene status --watch
+```
+
+`purge` returns in seconds: files go right away, and a background worker deletes old chats in short batches while Cursor keeps working. Blobs (the bulk of the space) are deleted only while Cursor is closed, because a running Cursor can still reuse them; the background wait does that on its own the next time you quit Cursor. You get a notification when it ends, and `status` shows progress and time left. Pinned chats, open chats and recently updated chats are never deleted, and deleted rows are kept in a compressed undo copy for 7 days (`expand --run`).
+
+Every run prints a space ledger:
+
+```text
+Location             Purged    On disk now   Inside DB    On close
+transcripts          110.7 MB  110.7 MB      -            -
+chat rows (412)      2.1 GB    -             2.1 GB       -
+orphan blobs (1.58M) 25.6 GB   -             25.6 GB      -
+state.vscdb          -         -             27.7 GB      25.9 GB (~4 min)
+quarantine (zlib)    -         -6.4 GB       -            expires 2026-12-23
+total                27.8 GB   -6.3 GB       27.7 GB      25.9 GB
+```
+
+"Inside DB" is space Cursor reuses before the file grows. Most existing files can't shrink live, so "On close" is what a one-time rebuild returns to disk the next time Cursor is closed; you are never asked to close it. After that rebuild, every purge shrinks the file right away. See `chat-hygiene help database` and `chat-hygiene help ledger`.
+
+To keep it clean without thinking about it:
+
+```sh
+chat-hygiene schedule install --older-than 30d --every daily
+```
 
 ## Backup manifest (from → to)
 
@@ -168,8 +208,21 @@ Every `compress` records restore metadata in three places:
 | Config / dismissals | `~/.config/chat-hygiene/` |
 | Zip backups | `~/Documents/chat-archives/` |
 | Summaries | `~/.local/share/chat-hygiene/summaries/` |
+| Chat index | `~/.local/share/chat-hygiene/index/` |
+| Run journals | `~/.local/share/chat-hygiene/runs/` |
+| Undo copies | `~/.local/share/chat-hygiene/trash/` |
 
 Threshold (OR): folder ≥ 2 MiB or main jsonl ≥ 1 MiB.
+
+Database settings (`db_trash_days`, `db_batch_rows`, `blob_grace_minutes`, `compact_wait_hours`, `schedule_age`, `schedule_interval`) are listed in `chat-hygiene help database`.
+
+## Tests
+
+```sh
+cd tests && python3 -m unittest discover -v
+```
+
+Stdlib `unittest` against a synthetic Cursor database: index and attribution, live deletion with a concurrent writer, undo round-trip, swap refusal while the file is open, worker resume and ledger totals. Nothing touches your real Cursor data.
 
 ## Agent adapters
 

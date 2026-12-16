@@ -1,9 +1,10 @@
 ---
 name: chat-hygiene
 description: >-
-  Report, threshold-check, compress/expand oversized coding-agent chats (Cursor,
-  Claude Code, Codex). Use for /chat-hygiene, report, preview, compress, zip,
-  expand, unzip, top N, rank ranges, or when a transcript looks huge.
+  Report, threshold-check, compress/expand and purge coding-agent chats (Cursor,
+  Claude Code, Codex), including Cursor's state.vscdb database. Use for
+  /chat-hygiene, report, preview, compress, zip, expand, unzip, purge, top N,
+  rank ranges, a huge transcript, or a huge Cursor database.
 ---
 
 # Chat hygiene
@@ -28,12 +29,18 @@ Running `chat-hygiene` with no args also prints the guide.
 | Sample turns | `snip` / `x` | Head/tail to write a summary (not unzip) |
 | Archive | `compress` / `zip` / `z` | Zip original → backup, write summary, leave stub |
 | Undo | `expand` / `unzip` | Put chat back at **original path** from zip+manifest |
-| Delete old leftovers | `purge` / `clean` | `--older-than 14d` deletes (permanent); `--dry-run` previews |
+| Database overview | `report --db` | Size, free pages, orphan blobs, hidden chats, largest chats |
+| One chat's footprint | `show <ref>` | Rows by family, unique/shared blobs, transcript, files |
+| Delete old leftovers | `purge` / `clean` | `--older-than 14d` deletes files and database chats; `--dry-run` previews |
+| Follow the background job | `status` / `st` | Progress, time left, ledger; `--watch`, `--history` |
+| Undo a purge run | `expand --run <id>` | Restores the database rows of that run (7 days) |
+| Shrink the database | `compact` | Live if possible, else the next time Cursor is closed |
+| Recurring purge | `schedule install` | LaunchAgent (macOS) or systemd timer (Linux) |
 | Stop nudges | `dismiss` / `d` | Remember “no” for this id |
 | Clear “no” | `undismiss` / `ud` | |
 | Read the guide | `help` / `h` | Full docs + examples |
 
-Legacy aliases still work: `compact`→compress, `extract`→snip, `restore`→expand.
+Legacy aliases still work: `extract`→snip, `restore`→expand. `compact` now shrinks the database; use `compress` to archive.
 
 ## What `--summary` means
 
@@ -75,10 +82,20 @@ chat-hygiene dismiss --rank 1-3
 
 ## Purge protocol
 
-1. Run `chat-hygiene purge --older-than <age> --dry-run --verbose` and show the table
-2. Ask which scopes to delete; deletion is permanent
-3. Run `purge` without `--dry-run`; default is `--scope all`, or limit with `--scope a,b` if the user approved only some
-4. It works while Cursor is running
-5. Always add `--dry-run` when testing
+1. Run `chat-hygiene purge --older-than <age> --dry-run --verbose` and show the space ledger
+2. Ask which scopes to delete; files are gone for good, database rows have a 7-day undo (`expand --run`)
+3. Run `purge` without `--dry-run`; default is `--scope all` (files plus `chats` and `blobs`), or limit with `--scope a,b` if the user approved only some
+4. It works while Cursor is running; never ask the user to close Cursor
+5. `purge` returns in seconds; the database part runs in the background. Report the ledger, then `chat-hygiene status` for progress
+6. Explain the ledger columns: "On disk now" is back already, "Inside DB" is reused by Cursor, "On close" comes back the next time Cursor is closed
+7. Always add `--dry-run` when testing
+
+Database scopes:
+
+- `chats`: whole old chats (rows, chat-list entry, subagents, unique blobs, transcript, linked files)
+- `blobs`: orphan agent snapshots no chat references; loses no history. Deleted only while Cursor is closed, by the background wait
+- Pinned, open and recently updated chats are always protected
 
 Threshold: folder ≥ 2 MiB **or** jsonl ≥ 1 MiB.
+
+Keeping the database small: start a new chat every few hundred messages, accept or reject edits as you go, and suggest `chat-hygiene schedule install`. Cursor's own path (Delete Old Chats…, then Developer: GC Agent KV Blobs, then a full quit) is manual and needs 1 to 2× the database size in free disk.
