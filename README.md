@@ -122,6 +122,7 @@ chat-hygiene help examples   # copy-paste recipes
 | `snip` | `x`, `sample` | Sample head/tail turns to write a summary |
 | `compress` | `zip`, `z` | Zip chat → archive, store summary, leave stub |
 | `expand` | `unzip`, `restore` | Put chat back at **original path** |
+| `purge` | `prune`, `clean` | Permanently delete chat leftovers older than an age (`--dry-run` to preview) |
 | `dismiss` | `d` | Stop nudges |
 | `undismiss` | `ud` | Clear dismissal |
 | `select` | `s` | Print selected ids |
@@ -135,6 +136,16 @@ chat-hygiene preview --top 3
 chat-hygiene compress --rank 1-3 --summary-dir ~/tmp/ch-summaries
 chat-hygiene expand --zip ~/Documents/chat-archives/.../id-YYYYMMDD.zip
 ```
+
+### `purge` deletes by age
+
+```sh
+chat-hygiene purge --older-than 14d --dry-run
+chat-hygiene purge --older-than 14d
+chat-hygiene purge --older-than 14d --scope all
+```
+
+Deletes for real; add `--dry-run` to only list what would go. Covers chat transcripts, screenshots/uploads, saved tool output, browser logs Cursor's app cache, workspace storage and edit history. Works while Cursor is running. Never touches your project files. See `chat-hygiene help purge`.
 
 ## Backup manifest (from → to)
 

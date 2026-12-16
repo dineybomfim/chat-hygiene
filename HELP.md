@@ -25,10 +25,11 @@ back via a restore manifest.
 | `preview` / `snip` | Dry-run / sample turns (no delete) |
 | `compress` / `zip` | Archive → zip + summary + stub |
 | `expand` / `unzip` | Restore to original path from zip + manifest |
+| `purge` / `prune` / `clean` | Permanently delete chat leftovers older than an age (`--dry-run` to preview) |
 | `dismiss` / `undismiss` | Stop or clear nudges for a chat id |
 | `help` | This guide |
 
-Agents never compress automatically; they ask, and “no” is remembered per chat id.
+Agents never compress or purge automatically; they ask, and “no” is remembered per chat id.
 
 Threshold (OR): **folder ≥ 2 MiB** or **main jsonl ≥ 1 MiB**.
 
@@ -120,6 +121,7 @@ Paths are home-relative / XDG-style — nothing hard-coded to a username or proj
 | Sample turns to write a summary | `chat-hygiene snip --rank 1` |
 | Archive a chat | `chat-hygiene compress … --summary FILE`  or  `chz …` |
 | Undo / put chat back | `chat-hygiene expand --zip PATH` |
+| Delete old chat leftovers | `chat-hygiene purge --older-than 14d` (add `--dry-run` to preview) |
 | Stop being nudged about an id | `chat-hygiene dismiss REF` |
 | Clear a dismissal | `chat-hygiene undismiss REF` |
 | List ids for scripts | `chat-hygiene select --top 5` |
@@ -136,6 +138,7 @@ Prefer these verbs:
 |---|---|---|
 | `compress` | `zip`, `z`, `chz` | Archive chat → zip, leave tiny stub |
 | `expand` | `unzip`, `restore` | Restore chat to **original path** |
+| `purge` | `prune`, `clean` | Delete chat leftovers older than an age |
 | `snip` | `x`, `sample` | Sample head/tail turns (not unzip) |
 | `preview` | `p`, `dry-run` | Show from→to + snip; change nothing |
 | `report` | `r`, `chr` | Ranked size table |
@@ -253,6 +256,48 @@ Optional: pass a chat id/ref to verify it matches the zip.
 
 ---
 
+## purge
+
+Permanently delete chat leftovers **older than an age** (file modification time).
+It deletes for real and is not undoable. Add `--dry-run` to only print what would
+go. Compress first if you may want a chat back.
+
+```text
+chat-hygiene purge --older-than 14d --dry-run
+chat-hygiene purge --older-than 14d --dry-run --verbose
+chat-hygiene purge --older-than 14d
+chat-hygiene purge --older-than 14d --scope all
+chat-hygiene purge --older-than 2w --scope transcripts,assets
+chat-hygiene purge --older-than 14d --scope appcache,workspace,history
+chat-hygiene purge --older-than 14d --path ~/Works/MyProject
+```
+
+Age: `14d`, `2w`, `48h` (bare number = days).
+
+It works while Cursor is running. `--scope all` is the default, so
+`purge --older-than 14d` and `purge --older-than 14d --scope all` do the same
+thing: every scope below. `--scope a,b` limits it to those.
+
+| Scope | What goes |
+|---|---|
+| `transcripts` | Cursor `agent-transcripts/<chat>` (whole chat, if its newest file is old), Claude `*.jsonl`, Codex sessions |
+| `assets` | Per-project `assets`, `uploads`, `attachments` (screenshots, images) |
+| `tools` | Per-project `agent-tools` (saved tool output) and `canvases` |
+| `logs` | `~/.cursor/browser-logs` |
+| `appcache` | Cursor app `Cache`, `CachedData`, `Code Cache`, `GPUCache` |
+| `workspace` | Cursor `User/workspaceStorage/<workspace>` (per-workspace IDE state, including its chat list) |
+| `history` | Cursor `User/History/<entry>` (local edit history) |
+
+Safety:
+
+- Only fixed Cursor / Claude / Codex storage locations are scanned. Your project source and generated results are never read or deleted.
+- Symlinks are never followed or removed; symlinked project folders are skipped.
+- Never touched: `plans`, `mcps`, rules, skills, config, zip archives, summaries.
+- Purged chats are also removed from the dismissal list (`state.json`).
+- A project path (`--path`) limits the purge to that one Cursor project and skips Claude/Codex.
+
+---
+
 ## dismiss / undismiss
 
 ```text
@@ -335,6 +380,14 @@ chat-hygiene expand --zip ~/Documents/chat-archives/cursor/PROJECT/id-YYYYMMDD.z
 #   …/id-YYYYMMDD.manifest.json
 ```
 
+### Delete everything older than 2 weeks
+
+```text
+chat-hygiene purge --older-than 14d --dry-run --verbose
+chat-hygiene purge --older-than 14d
+chat-hygiene purge --older-than 14d --scope all
+```
+
 ### Stop nudges
 
 ```text
@@ -367,6 +420,6 @@ All locations are **home-relative / XDG-style**. Nothing is hard-coded to a user
 ## Agents (Cursor / Claude / Codex)
 
 - Cursor skill: `~/.cursor/skills/chat-hygiene/SKILL.md`
-- Never compress/expand/dismiss without an explicit user yes
+- Never compress/expand/dismiss/purge without an explicit user yes
 - Prefer `preview` before `compress`
 - After yes: snip → write summary → `compress … --summary` / `--summary-dir`

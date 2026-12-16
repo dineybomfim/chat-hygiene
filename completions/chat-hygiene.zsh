@@ -24,6 +24,9 @@ _chat_hygiene() {
     'z:Alias for compress'
     'expand:Restore chat to original path from zip'
     'unzip:Alias for expand'
+    'purge:Delete chat leftovers older than an age'
+    'prune:Alias for purge'
+    'clean:Alias for purge'
   )
 
   _arguments -C \
@@ -57,6 +60,14 @@ _chat_hygiene() {
           ;;
         expand|unzip|restore)
           _arguments '--zip[backup zip]:file:_files' '--path[project path]:dir:_files -/' '*:chat id:'
+          ;;
+        purge|prune|clean)
+          _arguments \
+            '--older-than[age cutoff, e.g. 14d]:age:' \
+            '--scope[scopes]:scope:(transcripts assets tools logs appcache workspace history all)' \
+            '--path[project path]:dir:_files -/' \
+            '--dry-run[show what would be deleted]' \
+            '--verbose[list largest units]'
           ;;
         preview|p|dry-run|snip|x|sample|extract|select|s|dismiss|d|undismiss|ud)
           _arguments \

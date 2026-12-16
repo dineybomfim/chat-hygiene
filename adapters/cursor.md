@@ -28,6 +28,7 @@ Running `chat-hygiene` with no args also prints the guide.
 | Sample turns | `snip` / `x` | Head/tail to write a summary (not unzip) |
 | Archive | `compress` / `zip` / `z` | Zip original → backup, write summary, leave stub |
 | Undo | `expand` / `unzip` | Put chat back at **original path** from zip+manifest |
+| Delete old leftovers | `purge` / `clean` | `--older-than 14d` deletes (permanent); `--dry-run` previews |
 | Stop nudges | `dismiss` / `d` | Remember “no” for this id |
 | Clear “no” | `undismiss` / `ud` | |
 | Read the guide | `help` / `h` | Full docs + examples |
@@ -70,6 +71,14 @@ chat-hygiene dismiss --rank 1-3
 2. Ask once per undismissed offender
 3. dismiss → `dismiss <ref>`
 4. compress → preview/snip → write summary → `compress … --summary` / `--summary-dir`
-5. NEVER compress/expand/dismiss without explicit yes
+5. NEVER compress/expand/dismiss/purge without explicit yes
+
+## Purge protocol
+
+1. Run `chat-hygiene purge --older-than <age> --dry-run --verbose` and show the table
+2. Ask which scopes to delete; deletion is permanent
+3. Run `purge` without `--dry-run`; default is `--scope all`, or limit with `--scope a,b` if the user approved only some
+4. It works while Cursor is running
+5. Always add `--dry-run` when testing
 
 Threshold: folder ≥ 2 MiB **or** jsonl ≥ 1 MiB.

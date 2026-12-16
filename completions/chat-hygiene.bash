@@ -4,7 +4,7 @@ _chat_hygiene() {
   COMPREPLY=()
   cur="${COMP_WORDS[COMP_CWORD]}"
   prev="${COMP_WORDS[COMP_CWORD-1]}"
-  cmds="help h doc docs report r check c dismiss d undismiss ud snip x sample extract preview p dry-run select s compress zip z compact expand unzip restore"
+  cmds="help h doc docs report r check c dismiss d undismiss ud snip x sample extract preview p dry-run select s compress zip z compact expand unzip restore purge prune clean"
 
   if [[ ${COMP_CWORD} -eq 1 ]]; then
     COMPREPLY=( $(compgen -W "${cmds}" -- "${cur}") )
@@ -25,6 +25,13 @@ _chat_hygiene() {
       case "${prev}" in
         --zip|--path) COMPREPLY=( $(compgen -f -- "${cur}") );;
         *) COMPREPLY=( $(compgen -W "--zip --path" -- "${cur}") );;
+      esac
+      ;;
+    purge|prune|clean)
+      case "${prev}" in
+        --scope) COMPREPLY=( $(compgen -W "transcripts assets tools logs appcache workspace history all" -- "${cur}") );;
+        --path) COMPREPLY=( $(compgen -d -- "${cur}") );;
+        *) COMPREPLY=( $(compgen -W "--older-than --scope --path --dry-run --verbose" -- "${cur}") );;
       esac
       ;;
     preview|p|dry-run|snip|x|sample|extract|select|s|dismiss|d|undismiss|ud)
