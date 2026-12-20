@@ -29,6 +29,9 @@ _chat_hygiene() {
     'purge:Delete chat leftovers older than an age, files and database'
     'prune:Alias for purge'
     'clean:Alias for purge'
+    'delete:Delete chosen chats: files and database rows (plan only without --yes)'
+    'del:Alias for delete'
+    'remove:Alias for delete'
     'status:Background job progress, time left, space ledger'
     'st:Alias for status'
     'compact:Return free database space to disk'
@@ -47,11 +50,12 @@ _chat_hygiene() {
     args)
       case $words[1] in
         help|h|doc|docs)
-          _arguments '*:topic:(overview stack architecture report show check preview snip compress expand purge status ledger compact schedule database dismiss examples naming paths agents flags)'
+          _arguments '*:topic:(overview stack architecture report show check preview snip compress expand purge delete status ledger compact schedule database dismiss examples naming paths agents flags)'
           ;;
         report|r)
           _arguments \
             '--all[all projects]' \
+            '--top[top N]:n:' \
             '--all-rows[every chat]' \
             '--db[Cursor database summary]' \
             '--refresh[update the chat index first]' \
@@ -90,6 +94,18 @@ _chat_hygiene() {
             '--verbose[list largest units]' \
             '--wait[run the database part in the foreground]' \
             '--quiet[print only the final ledger]'
+          ;;
+        delete|del|remove)
+          _arguments \
+            '--top[top N]:n:' \
+            '--rank[ranks A-B]:spec:' \
+            '--all[all projects]' \
+            '--path[project path]:dir:_files -/' \
+            '--yes[actually delete]' \
+            '--dry-run[print the plan only]' \
+            '--no-backup[skip the undo zip]' \
+            '--force[also delete pinned or open chats]' \
+            '*:chat id:'
           ;;
         status|st)
           _arguments '--watch[refresh until the run ends]' '--history[list past runs]' '1:run id:'

@@ -3,8 +3,8 @@ name: chat-hygiene
 description: >-
   Report, threshold-check, compress/expand and purge coding-agent chats (Cursor,
   Claude Code, Codex), including Cursor's state.vscdb database. Use for
-  /chat-hygiene, report, preview, compress, zip, expand, unzip, purge, top N,
-  rank ranges, a huge transcript, or a huge Cursor database.
+  /chat-hygiene, report, preview, compress, zip, expand, unzip, purge, delete,
+  top N, rank ranges, a huge transcript, or a huge Cursor database.
 ---
 
 # Chat hygiene
@@ -32,6 +32,7 @@ Running `chat-hygiene` with no args also prints the guide.
 | Database overview | `report --db` | Size, free pages, orphan blobs, hidden chats, largest chats |
 | One chat's footprint | `show <ref>` | Rows by family, unique/shared blobs, transcript, files |
 | Delete old leftovers | `purge` / `clean` | `--older-than 14d` deletes files and database chats; `--dry-run` previews |
+| Delete chosen chats | `delete <ref>` / `--rank 1-3` | Files + database rows + undo zip; plan only without `--yes`; add `--all` so ranks match `report --all` |
 | Follow the background job | `status` / `st` | Progress, time left, ledger; `--watch`, `--history` |
 | Undo a purge run | `expand --run <id>` | Restores the database rows of that run (7 days) |
 | Shrink the database | `compact` | Live if possible, else the next time Cursor is closed |
@@ -78,7 +79,17 @@ chat-hygiene dismiss --rank 1-3
 2. Ask once per undismissed offender
 3. dismiss → `dismiss <ref>`
 4. compress → preview/snip → write summary → `compress … --summary` / `--summary-dir`
-5. NEVER compress/expand/dismiss/purge without explicit yes
+5. NEVER compress/expand/dismiss/purge/delete without explicit yes
+
+## Delete protocol
+
+1. `chat-hygiene report --all --top N` to rank; the user picks refs or ranks
+2. Run `chat-hygiene delete --all <refs|--rank A-B>` without `--yes` and show the plan
+3. After an explicit yes, run it again with `--yes`. It works while Cursor is running; never ask the user to close Cursor
+4. It writes an undo zip per chat; `--no-backup` only if the user asks for a permanent delete
+5. Pinned or open chats are skipped; `--force` only on an explicit request. Never delete the chat of the current conversation
+6. Undo: `chat-hygiene expand --zip <id>-<date>-deleted.zip`, then reload the Cursor window
+7. The database file shrinks on disk only after `chat-hygiene compact`
 
 ## Purge protocol
 

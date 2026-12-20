@@ -180,7 +180,7 @@ def cmd_report_db(args):
     for family, rows, size in unattributed[:8]:
         print(f"| unattributed {family} (never deleted) | {rows:,} | {human_bytes(size)} |")
     print()
-    top_n = len(roots) if args.all_rows else cfg["top_n"]
+    top_n = len(roots) if args.all_rows else (getattr(args, "top", None) or cfg["top_n"])
     ranked = sorted(roots, key=lambda c: chat_total(c, chats), reverse=True)[:top_n]
     print(f"Top {len(ranked)} chats by database footprint (subagents rolled up):")
     print()
@@ -508,14 +508,21 @@ def archive_db_part(chat, workdir):
 
 def delete_archived(part):
     db = paths.global_db_path()
-    deleter = dbpurge.LiveDeleter(db, None, part["watermark"], part["watermark"])
+    deleter = dbpurge.LiveDeleter(
+        db, None, part["watermark"], part["watermark"], blob_guard=worker.other_holder_guard(db)
+    )
     try:
         deleter.chat_ids = set(part["group"]["members"])
         deleter.targets = {d for d, _s in part["group"]["blobs"]}
         done = deleter.delete_group(part["group"], cutoff_ms=10 ** 15)
     finally:
         deleter.close()
-    return done, deleter.stats
+    stats = dict(deleter.stats)
+    stats["blobs_held"] = deleter.blobs_held
+    if done and deleter.blobs_held and part["group"]["blobs"]:
+        worker.mark_blobs_pending(db, deleter.blobs_held)
+        worker.ensure_waiter()
+    return done, stats
 
 
 def compress_with_db(chat, summary_src, cfg, compress_one):
@@ -533,6 +540,8 @@ def compress_with_db(chat, summary_src, cfg, compress_one):
                 f"and {stats['chat_blobs']} unique blobs ({human_bytes(stats['chat_row_bytes'] + stats['chat_blob_bytes'])}) "
                 "from state.vscdb"
             )
+            if stats["blobs_held"]:
+                print("  database: unique blobs kept while Cursor is open; they are removed when it closes")
         else:
             print("  database: archived, but Cursor wrote to this chat during the run; its rows were kept")
     finally:

@@ -129,6 +129,7 @@ chat-hygiene help examples   # copy-paste recipes
 | `compress` | `zip`, `z` | Zip chat (files + database rows) → archive, store summary, leave stub |
 | `expand` | `unzip`, `restore` | Put chat back at **original path**; `--run` undoes a purge |
 | `purge` | `prune`, `clean` | Delete chat leftovers older than an age, files and database (`--dry-run` to preview) |
+| `delete` | `del`, `remove` | Delete the chats you pick (ref, `--top N`, `--rank A-B`), files and database, with an undo zip (`--yes` to apply) |
 | `status` | `st` | Background job progress, time left, space ledger; `--history` |
 | `compact` | `vacuum` | Return free database space to disk |
 | `schedule` | | `install` / `remove` / `status` of a recurring purge |
@@ -145,6 +146,16 @@ chat-hygiene preview --top 3
 chat-hygiene compress --rank 1-3 --summary-dir ~/tmp/ch-summaries
 chat-hygiene expand --zip ~/Documents/chat-archives/.../id-YYYYMMDD.zip
 ```
+
+### `delete` removes the chats you pick
+
+```sh
+chat-hygiene report --all --top 20
+chat-hygiene delete --all --rank 1-7
+chat-hygiene delete --all --rank 1-7 --yes
+```
+
+Without `--yes` it only prints the plan. Each chat gets an undo zip (`*-deleted.zip`, restorable with `expand --zip`), then its transcript, linked tool output and its rows in Cursor's database are removed. Rows go live in short transactions; blobs only one chat uses wait for Cursor to close, handled by a background wait. Pinned and open chats are skipped unless `--force`. See `chat-hygiene help delete`.
 
 ### `purge` deletes by age
 

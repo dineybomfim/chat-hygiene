@@ -28,6 +28,7 @@ from .common import (
 )
 from . import dbcommands, worker
 from .dbcommands import InlineProgress
+from .delete import cmd_delete
 from .files import FILE_SCOPES, LEDGER_NAMES, delete_units, purge_projects
 from .ledger import Ledger
 
@@ -59,7 +60,7 @@ def cmd_report(args):
     cfg = load_config()
     cwd = paths.expand(args.path or os.getcwd())
     chats = ranked_chats(cwd, all_projects=args.all)
-    top_n = cfg["top_n"]
+    top_n = args.top or cfg["top_n"]
     print("# Chat hygiene report")
     print()
     print(f"- Scope: `{'all projects' if args.all else cwd}`")
@@ -437,6 +438,9 @@ HELP_TOPICS = {
     "purge": "purge",
     "prune": "purge",
     "clean": "purge",
+    "delete": "delete",
+    "del": "delete",
+    "remove": "delete",
     "show": "show",
     "status": "status",
     "ledger": "space ledger",
@@ -529,6 +533,7 @@ What it does
   compress  zip + manifest + summary + stub (+ database rows)  (needs --summary INPUT)
   expand    restore from a zip, or a whole purge run with --run
   purge     delete chat leftovers older than N days, files and database (--dry-run to preview)
+  delete    delete chosen chats (ref, --top, --rank): files + database rows, with an undo zip (needs --yes)
   status    progress, time left and space ledger of the background job
   compact   return free database space to disk (live, or when Cursor closes)
   schedule  install / remove / status of a recurring purge
@@ -581,7 +586,8 @@ def build_parser():
     r = sub.add_parser("report", aliases=["r"], help="Rank chats by size (--db: Cursor database summary)")
     r.add_argument("path", nargs="?", default=None)
     r.add_argument("--all", action="store_true", help="All discovered projects")
-    r.add_argument("--all-rows", action="store_true", help="Print every chat, not only top_n")
+    r.add_argument("--top", type=int, default=None, help="Show the top N chats (default: top_n from the config)")
+    r.add_argument("--all-rows", action="store_true", help="Print every chat, not only the top")
     r.add_argument("--db", action="store_true", help="Summarize Cursor's state.vscdb: chats, blobs, orphans, free space")
     r.add_argument("--refresh", action="store_true", help="Update the chat index first")
     r.add_argument("--wait", action="store_true", help="Build a missing index in the foreground")
@@ -691,6 +697,18 @@ def build_parser():
     pg.add_argument("--quiet", action="store_true", help="Print only the final ledger")
     pg.set_defaults(func=cmd_purge)
 
+    dl = sub.add_parser(
+        "delete",
+        aliases=["del", "remove"],
+        help="Delete chosen chats: transcript, linked files and database rows (plan only without --yes)",
+    )
+    add_target_args(dl)
+    dl.add_argument("--yes", action="store_true", help="Actually delete; without it only the plan is printed")
+    dl.add_argument("--dry-run", action="store_true", help="Print the plan even when --yes is given")
+    dl.add_argument("--no-backup", action="store_true", help="Skip the undo zip (permanent)")
+    dl.add_argument("--force", action="store_true", help="Also delete chats that are pinned or open in Cursor")
+    dl.set_defaults(func=cmd_delete)
+
     return p
 
 
@@ -700,7 +718,12 @@ def main(argv=None):
         sys.exit(worker.main_worker(argv[1:]))
     parser = build_parser()
     args = parser.parse_args(argv)
-    if not getattr(args, "cmd", None):
-        cmd_help(argparse.Namespace(topic=None))
-        return
-    args.func(args)
+    try:
+        if not getattr(args, "cmd", None):
+            cmd_help(argparse.Namespace(topic=None))
+            return
+        args.func(args)
+        sys.stdout.flush()
+    except BrokenPipeError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        sys.exit(0)

@@ -27,6 +27,7 @@ back via a restore manifest.
 | `compress` / `zip` | Archive → zip + summary + stub (+ the chat's database rows) |
 | `expand` / `unzip` | Restore to original path from zip + manifest, or a whole purge run with `--run` |
 | `purge` / `prune` / `clean` | Delete chat leftovers older than an age, files and database (`--dry-run` to preview) |
+| `delete` / `del` / `remove` | Delete chosen chats (ref, `--top`, `--rank`): files and database rows, with an undo zip; plan only without `--yes` |
 | `status` | Progress, time left and space ledger of the background database job |
 | `compact` | Return free database space to disk (live, or the next time Cursor is closed) |
 | `schedule` | Install, remove or check a recurring purge |
@@ -151,6 +152,7 @@ Cursor database path (`purge`, `compress`, `compact`):
 | Archive a chat | `chat-hygiene compress … --summary FILE`  or  `chz …` |
 | Undo / put chat back | `chat-hygiene expand --zip PATH` |
 | Delete old chat leftovers | `chat-hygiene purge --older-than 14d` (add `--dry-run` to preview) |
+| Delete specific chats | `chat-hygiene delete --rank 1-3` (plan), then add `--yes` |
 | Follow the background job | `chat-hygiene status --watch` |
 | Undo a purge run | `chat-hygiene expand --run RUN_ID` |
 | Give database space back to disk | `chat-hygiene compact` |
@@ -172,6 +174,7 @@ Prefer these verbs:
 | `compress` | `zip`, `z`, `chz` | Archive chat → zip, leave tiny stub |
 | `expand` | `unzip`, `restore` | Restore chat to **original path** |
 | `purge` | `prune`, `clean` | Delete chat leftovers older than an age |
+| `delete` | `del`, `remove` | Delete the chats you pick, files and database rows |
 | `snip` | `x`, `sample` | Sample head/tail turns (not unzip) |
 | `preview` | `p`, `dry-run` | Show from→to + snip; change nothing |
 | `report` | `r`, `chr` | Ranked size table |
@@ -200,6 +203,7 @@ chat-hygiene r
 chr
 chat-hygiene report --all
 chat-hygiene report --all-rows
+chat-hygiene report --all --top 20
 chat-hygiene report --refresh
 chat-hygiene report --db
 ```
@@ -398,6 +402,38 @@ Safety:
 - Purged chats are also removed from the dismissal list (`state.json`).
 - A project path (`--path`) limits the purge to that one Cursor project and skips Claude/Codex.
 - Database safety rules are always on; see `help database`.
+
+---
+
+## delete
+
+Delete the chats you pick, by ref, `--top N` or `--rank A-B` (ranks come from `report`).
+Unlike `purge`, nothing is chosen by age. It works while Cursor is running.
+
+```text
+chat-hygiene delete --all --rank 1-3
+chat-hygiene delete --all --rank 1-3 --yes
+chat-hygiene delete b4efd1ad --all --yes
+chat-hygiene delete b4efd1ad --all --yes --no-backup
+```
+
+Without `--yes` it prints the plan and deletes nothing. `--dry-run` forces that even with `--yes`.
+
+Per chat it:
+
+1. Refreshes the chat index so subagents and unique blobs are found.
+2. Writes an undo zip `<id>-<date>-deleted.zip` (transcript files, plus `db.sqlite` with the chat's database rows and blobs) under the backup root. `--no-backup` skips it.
+3. Deletes the chat's rows, chat-list entry, subagents and unique blobs from `state.vscdb`, live and in short transactions.
+4. Removes the transcript folder and the linked `agent-tools` / `assets` files.
+5. Clears its dismissal.
+
+Safety:
+
+- A chat whose transcript is already gone but whose rows remain in `state.vscdb` can be deleted by its full id or a unique prefix of at least 8 characters; it is listed as "Database only".
+- Pinned or open chats are skipped unless `--force`.
+- If Cursor writes to a chat during the run, that chat is kept entirely (files and rows).
+- Undo with `chat-hygiene expand --zip <id>-<date>-deleted.zip`; reload the Cursor window afterwards.
+- The database file only shrinks on disk after `compact`; the ledger shows what is "Inside DB".
 
 ---
 
@@ -676,6 +712,15 @@ chat-hygiene purge --older-than 14d
 chat-hygiene purge --older-than 14d --scope all
 ```
 
+### Delete the biggest chats for good
+
+```text
+chat-hygiene report --all --top 20
+chat-hygiene delete --all --rank 1-7
+chat-hygiene delete --all --rank 1-7 --yes
+chat-hygiene compact
+```
+
 ### Stop nudges
 
 ```text
@@ -712,6 +757,7 @@ All locations are **home-relative / XDG-style**. Nothing is hard-coded to a user
 ## Agents (Cursor / Claude / Codex)
 
 - Cursor skill: `~/.cursor/skills/chat-hygiene/SKILL.md`
-- Never compress/expand/dismiss/purge without an explicit user yes
+- Never compress/expand/dismiss/purge/delete without an explicit user yes
+- For `delete`: show the plan (no `--yes`), get the yes, then run it with `--yes`
 - Prefer `preview` before `compress`
 - After yes: snip → write summary → `compress … --summary` / `--summary-dir`
